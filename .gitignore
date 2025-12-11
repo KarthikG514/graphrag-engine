@@ -47,6 +47,9 @@ chroma_db/
 *.db
 *.sqlite3
 
+# External repositories (embedded git repos)
+data/sources/
+
 # Testing
 .pytest_cache/
 .coverage
