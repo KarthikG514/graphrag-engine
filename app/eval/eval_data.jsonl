@@ -1,0 +1,4 @@
+{"query": "What is FastAPI?", "expected_answer": "FastAPI is a modern web framework for building APIs with Python, based on standard Python type hints."}
+{"query": "How does FastAPI handle dependencies?", "expected_answer": "FastAPI uses dependency injection to manage dependencies, allowing you to declare dependencies as function parameters."}
+{"query": "What are the main features of FastAPI?", "expected_answer": "FastAPI features include automatic API documentation, type validation, async support, and high performance."}
+

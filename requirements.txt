@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pydantic>=2.0
+pydantic-settings
+python-dotenv
+neo4j
+chromadb
+openai
+google-generativeai
+pypdf
+pytest
