@@ -106,8 +106,10 @@ def entity_neighborhood(
         f"Graph pattern: entity_neighborhood(name={entity_name!r}, depth={depth})"
     )
 
-    query = """
-    MATCH p = (e:Entity {name: $name})-[:RELATED_TO*1..$depth]-(nbr:Entity)
+    # Cypher does not allow parameters inside the variable-length pattern,
+    # so we interpolate the depth directly.
+    query = f"""
+    MATCH p = (e:Entity {{name: $name}})-[:RELATED_TO*1..{depth}]-(nbr:Entity)
     RETURN nodes(p) AS nodes, relationships(p) AS rels
     LIMIT $max_paths
     """
@@ -166,9 +168,10 @@ def relation_between_entities(
         f"target={target_name!r}, max_depth={max_depth})"
     )
 
-    query = """
+    # Same limitation: interpolate max_depth into the pattern length.
+    query = f"""
     MATCH p = shortestPath(
-      (s:Entity {name: $src})-[:RELATED_TO*1..$max_depth]-(t:Entity {name: $dst})
+      (s:Entity {{name: $src}})-[:RELATED_TO*1..{max_depth}]-(t:Entity {{name: $dst}})
     )
     RETURN nodes(p) AS nodes, relationships(p) AS rels
     """

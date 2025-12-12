@@ -219,7 +219,13 @@ def _get_openai_client() -> AsyncOpenAI:
 @lru_cache()
 def _configure_gemini() -> None:
     """Configure Gemini client (used when LLM_PROVIDER='gemini')."""
-    genai.configure(api_key=settings.LLM_API_KEY)
+    # Force the GA endpoint (v1) to ensure model names like gemini-1.5-flash
+    # resolve correctly.
+    genai.configure(
+        api_key=settings.LLM_API_KEY,
+        client_options={"api_endpoint": "https://generativelanguage.googleapis.com"},
+        transport="rest",
+    )
     logger.info("Gemini client configured.")
 
 
@@ -280,8 +286,15 @@ async def llm_call(
             f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
         )
 
+        # Gemini models expect the "models/" prefix; add it if missing.
+        gemini_model = (
+            settings.LLM_MODEL
+            if settings.LLM_MODEL.startswith("models/")
+            else f"models/{settings.LLM_MODEL}"
+        )
+
         try:
-            model = genai.GenerativeModel(settings.LLM_MODEL)
+            model = genai.GenerativeModel(gemini_model)
             # sync call inside async (acceptable for local dev)
             response = model.generate_content(full_prompt)
             text = getattr(response, "text", None)
@@ -349,10 +362,18 @@ async def embed_texts(texts: List[str]) -> List[List[float]]:
     if provider == "gemini":
         _configure_gemini()
         vectors: List[List[float]] = []
+
+        # Gemini embedding models also require the "models/" prefix.
+        embedding_model = (
+            settings.EMBEDDING_MODEL
+            if settings.EMBEDDING_MODEL.startswith("models/")
+            else f"models/{settings.EMBEDDING_MODEL}"
+        )
+
         try:
             for t in texts:
                 resp = genai.embed_content(
-                    model=settings.EMBEDDING_MODEL,
+                    model=embedding_model,
                     content=t,
                     task_type="retrieval_document",
                 )
