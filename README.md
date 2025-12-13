@@ -59,42 +59,29 @@ GraphRAG Engine combines:
 
 ## 3️⃣ System Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      INGESTION PIPELINE                         │
-│  📄 Documents (TXT, PDF, MD) → Chunking → Entity Extraction    │
-└──────────────────────┬──────────────────┬───────────────────────┘
-                       │                  │
-            ┌──────────▼──────────┐  ┌────▼──────────────┐
-            │   🧠 Neo4j KG       │  │  ⚡ Chroma Vectors │
-            │  Entities + Relations│  │  768-dim embeddings│
-            └─────────────────────┘  └─────────────────────┘
-                       │                  │
-                       └──────────┬───────┘
-                                  │
-                    ┌─────────────▼─────────────┐
-                    │   🎯 LLM Query Planner    │
-                    │  (Strategy Selection)     │
-                    └─────┬───────────┬─────────┘
-                          │           │
-        ┌──────────────────┘           └──────────────────┐
-        │                                                  │
-┌───────▼────────┐  ┌──────────────┐  ┌─────────▼────────┐
-│ Vector Retrieval│  │ Graph Patterns│  │ Hybrid Retrieval│
-│  (top_k chunks) │  │ (neighborhoods)│  │ (merge + rerank)│
-└───────┬────────┘  └──────┬───────┘  └─────────┬────────┘
-        │                  │                     │
-        └──────────────────┴─────────────────────┘
-                          │
-                ┌─────────▼─────────┐
-                │  🧮 Reasoning Engine│
-                │  (Answer Synthesis) │
-                └─────────┬──────────┘
-                          │
-                ┌─────────▼──────────┐
-                │  ✨ Final Answer   │
-                │  + Citations + Trace│
-                └────────────────────┘
+```mermaid
+graph TD
+    A[📄 Documents<br/>TXT, PDF, MD] --> B[🐛 Ingestion Pipeline<br/>Chunking + Entity Extraction]
+    B --> C[🧠 Neo4j KG<br/>Entities + Relations]
+    B --> D[⚡ Chroma Vectors<br/>768-dim embeddings]
+    
+    E[❓ User Query] --> F[🎯 LLM Query Planner<br/>Strategy Selection]
+    F -->|vector_only| G[🔍 Vector Retrieval<br/>top_k chunks]
+    F -->|graph_only| H[🌐 Graph Patterns<br/>Entity neighborhoods]
+    F -->|hybrid| I[🔄 Hybrid Retrieval<br/>Merge + Rerank]
+    
+    G --> J[🧮 Reasoning Engine<br/>Answer Synthesis]
+    H --> J
+    I --> J
+    J --> K[✨ Final Answer<br/>+ Citations + Trace]
+    
+    style A fill:#e1f5fe
+    style E fill:#f3e5f5
+    style K fill:#e8f5e8
+    style C fill:#fce4ec
+    style D fill:#fff3e0
+    style F fill:#e8eaf6
+    style J fill:#ffebee
 ```
 
 ### Core Components
