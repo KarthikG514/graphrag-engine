@@ -1,3 +1,6 @@
+// History Page - Auditing & Reproducibility
+// Purpose: Past queries, strategy used, confidence score, re-execute query, compare answers
+
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,13 +12,16 @@ import { useHistory } from '../store/useHistory';
 import { useSettings } from '../store/useSettings';
 import { queryApi } from '../api/query';
 import { formatRelativeTime, formatConfidence, formatTime } from '../utils/formatting';
-import { Trash2, Play, Download, Upload, History as HistoryIcon } from 'lucide-react';
+import { Trash2, Play, Download, Upload, History as HistoryIcon, GitCompare, Eye, RefreshCw } from 'lucide-react';
+import type { HistoryEntry } from '../types';
 
 export function History() {
   const navigate = useNavigate();
   const { items, removeItem, clearHistory } = useHistory();
   const { topK, graphDepth } = useSettings();
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+  const [comparing, setComparing] = useState(false);
 
   const handleReRun = async (query: string, id: string) => {
     setLoadingId(id);
@@ -73,16 +79,47 @@ export function History() {
     input.click();
   };
 
+  const handleCompare = () => {
+    if (selectedItems.size === 2) {
+      setComparing(true);
+      // Navigate to comparison view
+      const selected = Array.from(selectedItems);
+      navigate(`/app/history/compare?ids=${selected.join(',')}`);
+    }
+  };
+
+  const toggleSelection = (id: string) => {
+    const newSelected = new Set(selectedItems);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      if (newSelected.size < 2) {
+        newSelected.add(id);
+      }
+    }
+    setSelectedItems(newSelected);
+  };
+
+  const handleViewTrace = (itemId: string) => {
+    navigate(`/app/trace?trace_id=${itemId}`);
+  };
+
   return (
     <div className="h-full flex flex-col p-4">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold mb-2">Query History</h1>
+          <h1 className="text-3xl font-bold mb-2">History</h1>
           <p className="text-sm text-muted-foreground">
-            View and manage your query history
+            Auditing & reproducibility - View past queries, compare answers, re-execute queries
           </p>
         </div>
         <div className="flex gap-2">
+          {selectedItems.size === 2 && (
+            <Button variant="default" onClick={handleCompare}>
+              <GitCompare className="h-4 w-4 mr-2" />
+              Compare ({selectedItems.size})
+            </Button>
+          )}
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
             Export
@@ -117,21 +154,50 @@ export function History() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -20 }}
                 >
-                  <Card>
+                  <Card
+                    className={`cursor-pointer transition-all ${
+                      selectedItems.has(item.id)
+                        ? 'ring-2 ring-primary border-primary'
+                        : 'hover:border-primary/50'
+                    }`}
+                    onClick={() => toggleSelection(item.id)}
+                  >
                     <CardHeader>
-                      <div className="flex items-start justify-between">
+                      <div className="flex items-start justify-between gap-4">
                         <div className="flex-1">
-                          <CardTitle className="text-base mb-2">{item.query}</CardTitle>
+                          <div className="flex items-start gap-2 mb-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedItems.has(item.id)}
+                              onChange={() => toggleSelection(item.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-1"
+                            />
+                            <CardTitle className="text-base flex-1">{item.query}</CardTitle>
+                          </div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <Badge variant="secondary">
-                              {formatRelativeTime(typeof item.timestamp === 'string' ? item.timestamp : item.timestamp.toISOString())}
+                              {formatRelativeTime(
+                                typeof item.timestamp === 'string'
+                                  ? item.timestamp
+                                  : item.timestamp.toISOString()
+                              )}
+                            </Badge>
+                            <Badge
+                              variant={
+                                item.response.answer.confidence > 0.75
+                                  ? 'default'
+                                  : item.response.answer.confidence > 0.5
+                                  ? 'secondary'
+                                  : 'destructive'
+                              }
+                            >
+                              {formatConfidence(item.response.answer.confidence)} confidence
                             </Badge>
                             <Badge variant="outline">
-                              Confidence: {formatConfidence(item.response.answer.confidence)}
+                              Strategy: {item.response.strategy || 'hybrid'}
                             </Badge>
-                            <Badge variant="outline">
-                              {formatTime(item.response.total_time_ms)}
-                            </Badge>
+                            <Badge variant="outline">{formatTime(item.response.total_time_ms)}</Badge>
                             {item.response.chunks && (
                               <Badge variant="outline">
                                 {item.response.chunks.length} chunks
@@ -142,22 +208,46 @@ export function History() {
                                 {item.response.entities.length} entities
                               </Badge>
                             )}
+                            {item.response.paths && (
+                              <Badge variant="outline">{item.response.paths.length} paths</Badge>
+                            )}
                           </div>
                         </div>
                         <div className="flex gap-2">
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleReRun(item.query, item.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleViewTrace(item.id);
+                            }}
+                          >
+                            <Eye className="h-4 w-4 mr-2" />
+                            Trace
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReRun(item.query, item.id);
+                            }}
                             disabled={loadingId === item.id}
                           >
-                            <Play className="h-4 w-4 mr-2" />
-                            {loadingId === item.id ? 'Loading...' : 'Re-run'}
+                            {loadingId === item.id ? (
+                              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                            ) : (
+                              <Play className="h-4 w-4 mr-2" />
+                            )}
+                            {loadingId === item.id ? 'Re-running...' : 'Re-run'}
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => removeItem(item.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeItem(item.id);
+                            }}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -165,9 +255,15 @@ export function History() {
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <p className="text-sm text-muted-foreground line-clamp-2">
+                      <p className="text-sm text-muted-foreground line-clamp-3 mb-3">
                         {item.response.answer.answer_text}
                       </p>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>
+                          Retrieval: {formatTime(item.response.retrieval_time_ms)} • Reasoning:{' '}
+                          {formatTime(item.response.reasoning_time_ms)}
+                        </span>
+                      </div>
                     </CardContent>
                   </Card>
                 </motion.div>

@@ -38,8 +38,8 @@ def _nodes_and_rels_to_path(nodes, rels) -> GraphPath:
     Convert Neo4j nodes + relationships into a GraphPath model.
 
     Args:
-        nodes: List of Neo4j node objects
-        rels: List of Neo4j relationship objects
+        nodes: List of dict-like node objects with properties
+        rels: List of dict-like relationship objects with properties
 
     Returns:
         GraphPath instance
@@ -61,7 +61,7 @@ def _collect_entities_from_nodes(nodes) -> List[Entity]:
     Build Entity objects from Neo4j nodes.
 
     Args:
-        nodes: List of Neo4j node objects (with properties)
+        nodes: List of dict-like node objects (with properties)
 
     Returns:
         List of Entity models
@@ -74,8 +74,8 @@ def _collect_entities_from_nodes(nodes) -> List[Entity]:
         ent_type = n.get("type", "UNKNOWN")
         entities.append(
             Entity(
-                name=name,
-                type=ent_type,
+                name=str(name),
+                type=str(ent_type),
                 source_chunk_ids=[],  # we don't know chunks here
             )
         )
@@ -126,6 +126,8 @@ def entity_neighborhood(
         )
 
         for record in result:
+            # Neo4j returns node and relationship objects - convert to dicts
+            # Neo4j nodes/rels can be converted to dicts using dict() constructor
             nodes = [dict(n) for n in record["nodes"]]
             rels = [dict(r) for r in record["rels"]]
 

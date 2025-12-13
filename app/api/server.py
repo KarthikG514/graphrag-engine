@@ -18,6 +18,7 @@ from app.models import QueryRequest, QueryResponse, Answer
 from app.planner.query_planner import generate_plan
 from app.reasoning.workflow import execute_plan
 from app.reasoning.answer import synthesize_answer
+from app.api.routers import router
 
 
 # -----------------------------------------------------------------------------
@@ -38,6 +39,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Include API routers
+app.include_router(router)
 
 
 # -----------------------------------------------------------------------------

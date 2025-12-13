@@ -1,0 +1,19 @@
+{
+  "name": "graphrag-engine",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:backend": "python main.py",
+    "dev:all": "concurrently \"npm run dev:backend\" \"npm run dev\"",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint",
+    "preview": "npm --prefix frontend run preview",
+    "install:frontend": "npm --prefix frontend install"
+  },
+  "description": "GraphRAG Engine - A knowledge graph-based RAG system",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
+

@@ -187,9 +187,8 @@ def synthesize_answer(
     """
     Synthesize a final Answer from a ReasoningState.
 
-    This is a SYNC function that internally runs the async LLM call
-    using asyncio.run(), so it can be used easily from FastAPI sync endpoints
-    and scripts.
+    This is a SYNC function that internally runs the async LLM call.
+    It handles both cases: when called from sync context and when event loop exists.
 
     Args:
         state: ReasoningState with retrieved evidence.
@@ -203,7 +202,29 @@ def synthesize_answer(
     prompt = _build_answer_prompt(state, max_context_tokens=max_context_tokens)
 
     try:
-        data = asyncio.run(_call_llm_for_answer(prompt))
+        # Handle async call from sync context
+        # Check if we're in an async context
+        try:
+            loop = asyncio.get_running_loop()
+            # We're in an async context, need to run in executor
+            import concurrent.futures
+            import threading
+            
+            def run_in_new_loop():
+                """Run async function in a new event loop in a new thread"""
+                new_loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(new_loop)
+                try:
+                    return new_loop.run_until_complete(_call_llm_for_answer(prompt))
+                finally:
+                    new_loop.close()
+            
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(run_in_new_loop)
+                data = future.result(timeout=120)  # 2 minute timeout
+        except RuntimeError:
+            # No running event loop, we can use asyncio.run
+            data = asyncio.run(_call_llm_for_answer(prompt))
         answer_text = data.get("answer", "").strip()
         citations = data.get("citations", [])
         reasoning_trace = data.get("reasoning_trace", "").strip()

@@ -15,6 +15,11 @@ from openai import AsyncOpenAI
 
 # Gemini client
 import google.generativeai as genai
+try:
+    from google.generativeai.types import HarmCategory, HarmBlockThreshold
+    HAS_SAFETY_ENUMS = True
+except ImportError:
+    HAS_SAFETY_ENUMS = False
 
 
 # ---------------------------------------------------------------------
@@ -38,7 +43,8 @@ class Settings(BaseSettings):
     # LLM / embeddings generic keys
     LLM_API_KEY: str
     # Defaults tuned for Gemini; .env can override
-    LLM_MODEL: str = "gemini-1.5-flash"
+    # Common Gemini models: "gemini-2.5-flash", "gemini-2.5-pro", "gemini-pro-latest"
+    LLM_MODEL: str = "gemini-2.5-flash"
     LLM_API_BASE: str = ""  # not used for Gemini
 
     EMBEDDING_API_KEY: str
@@ -278,7 +284,7 @@ async def llm_call(
             logger.error(f"LLM call (OpenAI) failed: {e}", exc_info=True)
             raise
 
-    # ---------------- Gemini path ----------------
+    # ---------------- Gemini path ---------------- 
     if provider == "gemini":
         _configure_gemini()
 
@@ -286,21 +292,48 @@ async def llm_call(
             f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
         )
 
-        # Gemini models expect the "models/" prefix; add it if missing.
-        gemini_model = (
-            settings.LLM_MODEL
-            if settings.LLM_MODEL.startswith("models/")
-            else f"models/{settings.LLM_MODEL}"
-        )
+        # GenerativeModel expects just the model name, not "models/" prefix
+        # Remove "models/" prefix if present
+        gemini_model = settings.LLM_MODEL
+        if gemini_model.startswith("models/"):
+            gemini_model = gemini_model.replace("models/", "")
 
         try:
-            model = genai.GenerativeModel(gemini_model)
-            # sync call inside async (acceptable for local dev)
-            response = model.generate_content(full_prompt)
+            # Simplified model creation - use dict for generation config
+            generation_config = {
+                "temperature": temperature,
+                "max_output_tokens": max_tokens,
+            }
+            
+            # Create model
+            model = genai.GenerativeModel(
+                gemini_model,
+                generation_config=generation_config
+            )
+            
+            # sync call inside async - use run_in_executor to avoid blocking
+            import asyncio
+            
+            def _generate_sync():
+                """Helper function to run sync Gemini call"""
+                return model.generate_content(full_prompt)
+            
+            try:
+                loop = asyncio.get_running_loop()
+                response = await loop.run_in_executor(None, _generate_sync)
+            except RuntimeError:
+                # No running loop, call directly (shouldn't happen in async function)
+                response = model.generate_content(full_prompt)
             text = getattr(response, "text", None)
 
             if not text and hasattr(response, "candidates"):
                 for c in response.candidates:
+                    # Check if content was blocked
+                    if hasattr(c, "finish_reason"):
+                        if c.finish_reason and "SAFETY" in str(c.finish_reason):
+                            logger.warning(f"Content blocked by safety filter: {c.finish_reason}")
+                            continue
+                    
                     if getattr(c, "content", None) and getattr(c.content, "parts", None):
                         parts = c.content.parts
                         text = "".join(
@@ -309,9 +342,35 @@ async def llm_call(
                         if text:
                             break
 
-            return text or ""
+            if not text:
+                # Check if response was blocked
+                if hasattr(response, "prompt_feedback"):
+                    fb = response.prompt_feedback
+                    if hasattr(fb, "block_reason") and fb.block_reason:
+                        logger.error(f"Prompt was blocked by safety filter: {fb.block_reason}")
+                        raise ValueError(f"Prompt was blocked: {fb.block_reason}")
+                
+                # Log detailed response info for debugging
+                logger.error(f"Gemini response details: {dir(response)}")
+                if hasattr(response, "candidates"):
+                    for i, c in enumerate(response.candidates):
+                        logger.error(f"Candidate {i}: finish_reason={getattr(c, 'finish_reason', None)}")
+                
+                raise ValueError("No text generated from Gemini model - check API key and model availability")
+
+            logger.info(f"Successfully generated {len(text)} characters from Gemini")
+            return text
         except Exception as e:
-            logger.error(f"LLM call (Gemini) failed: {e}", exc_info=True)
+            error_msg = str(e)
+            logger.error(f"LLM call (Gemini) failed: {error_msg}", exc_info=True)
+            
+            # Provide helpful error message for model not found
+            if "not found" in error_msg.lower() or "404" in error_msg:
+                logger.error(
+                    f"Model '{gemini_model}' not found. "
+                    f"Try using 'gemini-pro' or 'gemini-1.5-pro' instead. "
+                    f"Update LLM_MODEL in your .env file."
+                )
             raise
 
     # ---------------- Unknown provider ----------------
@@ -363,12 +422,10 @@ async def embed_texts(texts: List[str]) -> List[List[float]]:
         _configure_gemini()
         vectors: List[List[float]] = []
 
-        # Gemini embedding models also require the "models/" prefix.
-        embedding_model = (
-            settings.EMBEDDING_MODEL
-            if settings.EMBEDDING_MODEL.startswith("models/")
-            else f"models/{settings.EMBEDDING_MODEL}"
-        )
+        # Embedding model name - remove "models/" prefix if present
+        embedding_model = settings.EMBEDDING_MODEL
+        if embedding_model.startswith("models/"):
+            embedding_model = embedding_model.replace("models/", "")
 
         try:
             for t in texts:
