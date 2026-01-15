@@ -1,0 +1,26 @@
+GraphRAG Engine Test Document
+
+This is a sample document for testing the GraphRAG Engine ingestion pipeline.
+
+Key Concepts:
+- GraphRAG combines knowledge graphs with retrieval-augmented generation
+- Neo4j stores structured graph data with nodes and relationships
+- ChromaDB stores vector embeddings for semantic search
+- The system processes documents through NLP chunking and embedding
+
+Technical Architecture:
+1. Frontend: Next.js application with React components
+2. Backend: FastAPI server handling document processing
+3. Graph Database: Neo4j for storing knowledge graphs
+4. Vector Store: ChromaDB for semantic similarity search
+
+Document Processing Flow:
+- Documents are uploaded via the frontend interface
+- Text is chunked into manageable segments
+- Each chunk is converted to vector embeddings
+- Graph relationships are extracted and stored
+- Both vector and graph data are indexed for retrieval
+
+Test Question: What are the main components of the GraphRAG Engine architecture?
+
+This document should be sufficient for testing the complete ingestion and retrieval pipeline.
